@@ -36,7 +36,7 @@ def _adx(df: pd.DataFrame, period: int = 14):
     return dx.ewm(alpha=1 / period, adjust=False).mean(), pdi, ndi
 
 def get_ohlcv_indicators(symbol: str, tf: str = "1D") -> dict:
-    df = yf.Ticker(f"{symbol}.NS").history(period="max")
+    df = yf.Ticker(f"{symbol}.NS").history(period="2y")
     if df is None or df.empty:
         return {}
     rule = TF_RULES.get(tf)

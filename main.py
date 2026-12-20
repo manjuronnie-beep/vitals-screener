@@ -114,8 +114,14 @@ def index():
         with d_box:
             ui.label(s["symbol"]).classes("font-mono text-xl font-bold text-sky-400")
             ui.spinner("dots", size="sm", color="emerald")
-        data = await run.io_bound(get_company_vitals, s["symbol"], refresh)
-        cd = await run.io_bound(get_ohlcv_indicators, s["symbol"])
+        try:
+            data = await run.io_bound(get_company_vitals, s["symbol"], refresh)
+            cd = await run.io_bound(get_ohlcv_indicators, s["symbol"])
+        except Exception as err:
+            d_box.clear()
+            with d_box:
+                ui.label(f"Error loading {s['symbol']}: {err}").classes("text-xs text-rose-400")
+            return
         note = get_note(s["symbol"])
         d_box.clear()
         with d_box:
