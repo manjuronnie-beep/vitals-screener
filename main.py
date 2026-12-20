@@ -92,7 +92,7 @@ def index():
             with ui.row().classes("w-full justify-between items-center"):
                 ui.label(s["symbol"]).classes("font-mono text-xl font-bold text-sky-400")
                 with ui.row().classes("items-center gap-2"):
-                    ui.link("Screener.in ↗", f"https://screener.in{s['symbol']}/", new_tab=True).classes("text-xs font-bold text-emerald-400 border border-emerald-500/50 rounded px-2 py-1 no-underline")
+                    ui.link("Screener.in ↗", "https://screener.in" + s["symbol"] + "/", new_tab=True).classes("text-xs font-bold text-emerald-400 border border-emerald-500/50 rounded px-2 py-1 no-underline")
                     ui.button(icon="sync", on_click=lambda: open_vitals(s, True)).props("flat dense size=sm color=grey")
                     ui.button(icon="close", on_click=r_draw.hide).props("flat dense")
             with ui.tabs().classes("w-full text-xs") as tabs:
