@@ -1,3 +1,4 @@
+from pipeline.custom_ratios import eval_formula, load_custom_ratios
 import json, re, sqlite3
 from pathlib import Path
 
@@ -25,16 +26,17 @@ RULE_RE = re.compile(
     r"^\s*([A-Z_]+)\s*(>=|<=|>|<|=)\s*(-?\d+(?:\.\d+)?)\s*$"
 )
 
-def parse_query(raw: str):
+def parse_query(raw: str, extra_fields: dict = None):
+    all_f = {**FIELDS, **(extra_fields or {})}
     txt = raw.strip().upper()
     if not any(op in txt for op in [">", "<", "="]):
         return None, []
     clauses, params = [], []
     for part in re.split(r"\s+AND\s+", txt):
         m = RULE_RE.match(part)
-        if not m or m.group(1) not in FIELDS:
+        if not m or m.group(1) not in all_f:
             return None, []
-        clauses.append(f"{FIELDS[m.group(1)]} {m.group(2)} ?")
+        clauses.append(f"{all_f[m.group(1)]} {m.group(2)} ?")
         params.append(float(m.group(3)))
     return " AND ".join(clauses), params
 
@@ -63,6 +65,8 @@ def run_screener_query(raw_query: str, mode: str):
     """).fetchall()
     conn.close()
 
+    custom_list = load_custom_ratios()
+    extra_f = {c['name']: c['name'].lower() for c in custom_list}
     enriched = []
     for r in rows:
         item = dict(r)
@@ -75,10 +79,13 @@ def run_screener_query(raw_query: str, mode: str):
         item["de"] = _num(s.get("Debt / Equity"))
         prom = (s.get("Prom / Inst") or "").split("/")[0]
         item["promoter"] = _num(prom)
+        env = {k: item.get(v.replace("d.", "")) for k, v in FIELDS.items()}
+        for cr in custom_list:
+            item[cr["name"].lower()] = eval_formula(cr["formula"], env)
         enriched.append(item)
 
     td = enriched[0]["trade_date"] if enriched else ""
-    where_sql, params = parse_query(raw_query)
+    where_sql, params = parse_query(raw_query, extra_f)
     if where_sql:
         out = []
         for it in enriched:

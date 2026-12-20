@@ -1,3 +1,4 @@
+from pipeline.custom_ratios import load_custom_ratios, save_custom_ratio
 import os, sqlite3, sys
 from pathlib import Path
 from nicegui import app, run, ui
@@ -189,6 +190,19 @@ def index():
             on_change=lambda e: (
                 st.update({"query": e.value, "ind": None}),
                 feed.refresh())).classes("w-full").props("dense outlined clearable")
+        with ui.dialog() as r_dlg, ui.card().classes("bg-slate-900 border border-slate-700 w-80 p-4"):
+            ui.label("CREATE CUSTOM RATIO").classes("text-xs font-bold text-emerald-400")
+            r_name = ui.input("Name (e.g. EARNYIELD)").classes("w-full").props("dense outlined dark")
+            r_form = ui.input("Formula (e.g. 100 / PE)").classes("w-full").props("dense outlined dark")
+            r_filt = ui.input("Optional Screen (e.g. EARNYIELD > 5)").classes("w-full").props("dense outlined dark")
+            ui.label("Vars: PRICE, CHG, DELIV, VOL, VITAL, MCAP, PE, ROE, OPM, DE").classes("text-xs text-slate-400")
+            with ui.row().classes("w-full justify-end gap-2 mt-2"):
+                ui.button("Cancel", on_click=r_dlg.close).props("flat dense color=grey")
+                ui.button("Save", on_click=lambda: (
+                    save_custom_ratio(r_name.value, r_form.value, r_filt.value),
+                    r_dlg.close(), ui.notify("Custom ratio saved!", color="positive"), feed.refresh()
+                )).props("dense color=emerald")
+
         with ui.row().classes("w-full items-center justify-between gap-1"):
             with ui.row().classes("gap-1 flex-wrap"):
                 for label, formula in PRESETS.items():
@@ -196,6 +210,12 @@ def index():
                         q_box.set_value(f),
                         st.update({"query": f, "ind": None}),
                         feed.refresh())).props("outline dense size=xs color=emerald")
+                for cr in load_custom_ratios():
+                    if cr["filter"]:
+                        ui.button(cr["name"], on_click=lambda _, f=cr["filter"]: (
+                            q_box.set_value(f), st.update({"query": f, "ind": None}), feed.refresh()
+                        )).props("outline dense size=xs color=amber")
+                ui.button("+ RATIO", on_click=r_dlg.open).props("dense size=xs color=sky")
             ui.toggle(["Cards", "Table"], value="Cards",
                 on_change=lambda e: (st.update({"view": e.value}), feed.refresh())
             ).props("no-caps dense size=sm color=sky")
