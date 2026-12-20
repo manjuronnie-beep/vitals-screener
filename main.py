@@ -124,6 +124,15 @@ def index():
                 with ui.row().classes("gap-1"):
                     ui.link("Screener", f"https://screener.in{s['symbol']}/", new_tab=True).classes("text-xs text-emerald-400 underline")
                     ui.link("BSE", f"https://bseindia.com{s['symbol'].lower()}/", new_tab=True).classes("text-xs text-amber-400 underline")
+                                    with ui.row().classes("items-center gap-1"):
+                    ui.button(
+                        "Open on Screener.in",
+                        icon="open_in_new",
+                        on_click=lambda _, sym=s["symbol"]: ui.navigate.to(
+                            f"https://screener.in{sym}/",
+                            new_tab=True,
+                        ),
+                    ).props("outline dense no-caps size=sm color=emerald")
                     ui.button(icon="close", on_click=r_draw.hide).props("flat dense")
             with ui.tabs().classes("w-full text-xs") as tabs:
                 t1 = ui.tab("Vitals")
