@@ -1,6 +1,7 @@
 import os, sqlite3, sys
 from pathlib import Path
-from nicegui import run, ui
+from nicegui import app, run, ui
+app.add_static_files("/static", "static")
 from pipeline.fundamentals import (
     get_company_vitals, get_note, save_note
 )
@@ -80,6 +81,7 @@ def render_table(title: str, block: dict):
 @ui.page("/")
 def index():
     ui.dark_mode().enable()
+    ui.add_head_html("<link rel=\"manifest\" href=\"/static/manifest.json\"><link rel=\"apple-touch-icon\" href=\"/static/icon.png\">")
     st = {"mode": "Mid", "query": "", "ind": None}
     with ui.left_drawer(value=False).classes(
         "bg-slate-900 border-r border-slate-800 p-3"
@@ -207,4 +209,4 @@ def index():
 
         feed()
 
-ui.run(host="0.0.0.0", port=8080, reload=False, title="Vitals Screener")
+ui.run(host="0.0.0.0", port=8080, reload=False, title="Vitals Screener", favicon="static/icon.png")
