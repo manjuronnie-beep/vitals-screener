@@ -22,12 +22,12 @@ def build_echart_opt(d: dict) -> dict:
     return {
         "backgroundColor": "#020617",
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
-        "legend": {"data": ["Price", "EMA20", "EMA50", "RSI"], "textStyle": {"color": "#94a3b8", "fontSize": 10}, "top": 0},
+        "legend": {"data": ["Price", "EMA20", "EMA50", "EMA200", "RSI"], "textStyle": {"color": "#94a3b8", "fontSize": 10}, "top": 0},
         "axisPointer": {"link": [{"xAxisIndex": "all"}]},
         "grid": [
-            {"left": "13%", "right": "4%", "top": "12%", "height": "44%"},
-            {"left": "13%", "right": "4%", "top": "60%", "height": "14%"},
-            {"left": "13%", "right": "4%", "top": "78%", "height": "16%"},
+            {"left": "13%", "right": "3%", "top": "11%", "height": "46%"},
+            {"left": "13%", "right": "3%", "top": "60%", "height": "14%"},
+            {"left": "13%", "right": "3%", "top": "77%", "height": "17%"},
         ],
         "xAxis": [
             {"type": "category", "data": d["dates"], "axisLabel": {"show": False}, "gridIndex": 0},
@@ -39,11 +39,12 @@ def build_echart_opt(d: dict) -> dict:
             {"splitNumber": 2, "axisLabel": {"show": False}, "splitLine": {"show": False}, "gridIndex": 1},
             {"min": 0, "max": 100, "splitNumber": 2, "axisLabel": {"color": "#94a3b8", "fontSize": 9}, "splitLine": {"lineStyle": {"color": "#1e293b"}}, "gridIndex": 2},
         ],
-        "dataZoom": [{"type": "inside", "xAxisIndex": [0, 1, 2], "start": 45, "end": 100}],
+        "dataZoom": [{"type": "inside", "xAxisIndex": [0, 1, 2], "start": 40, "end": 100}],
         "series": [
             {"name": "Price", "type": "candlestick", "data": d["ohlc"], "xAxisIndex": 0, "yAxisIndex": 0, "itemStyle": {"color": "#22c55e", "color0": "#ef4444", "borderColor": "#22c55e", "borderColor0": "#ef4444"}},
             {"name": "EMA20", "type": "line", "data": d["ema20"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#38bdf8"}, "xAxisIndex": 0, "yAxisIndex": 0},
             {"name": "EMA50", "type": "line", "data": d["ema50"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#f59e0b"}, "xAxisIndex": 0, "yAxisIndex": 0},
+            {"name": "EMA200", "type": "line", "data": d["ema200"], "showSymbol": False, "lineStyle": {"width": 1.5, "color": "#f43f5e"}, "xAxisIndex": 0, "yAxisIndex": 0},
             {"name": "Vol", "type": "bar", "data": d["vols"], "xAxisIndex": 1, "yAxisIndex": 1},
             {"name": "RSI", "type": "line", "data": d["rsi"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#a855f7"}, "xAxisIndex": 2, "yAxisIndex": 2},
         ],
@@ -111,11 +112,43 @@ def index():
                         ui.linear_progress(value=sc / 100, show_value=False, color="emerald")
                     for k, v in data["summary"].items():
                         ui.label(f"{k}: {v}").classes("text-xs font-mono text-slate-300")
-                with ui.tab_panel(tc).classes("p-1"):
-                    if cd:
-                        ui.echart(build_echart_opt(cd)).classes("w-full").style("height: 360px")
-                    else:
-                        ui.label("No OHLCV history available.").classes("text-xs text-slate-500")
+                with ui.tab_panel(tc).classes("p-1 gap-2"):
+                    c_state = {"tf": "1D", "data": cd}
+                    chart_holder = ui.column().classes("w-full")
+
+                    with ui.dialog().props("maximized") as fs_dlg, ui.card().classes("bg-slate-950 w-full h-full p-2 gap-1"):
+                        with ui.row().classes("w-full justify-between items-center px-1"):
+                            ui.label(f"{s['symbol']} · FULL CHART").classes("font-mono font-bold text-sky-400 text-sm")
+                            ui.toggle(["1D", "1W", "1M", "3M", "6M"], value="1D", on_change=lambda e: switch_tf(e.value)).props("no-caps dense size=xs color=emerald")
+                            ui.button(icon="close", on_click=fs_dlg.close).props("flat dense color=white")
+                        fs_holder = ui.column().classes("w-full flex-1")
+
+                    def draw_charts():
+                        chart_holder.clear()
+                        fs_holder.clear()
+                        d_cur = c_state["data"]
+                        if not d_cur:
+                            with chart_holder:
+                                ui.label("No OHLCV data for this timeframe.").classes("text-xs text-slate-500")
+                            return
+                        opt = build_echart_opt(d_cur)
+                        with chart_holder:
+                            ui.echart(opt).classes("w-full").style("height: 440px")
+                        with fs_holder:
+                            ui.echart(opt).classes("w-full").style("height: calc(100vh - 85px)")
+
+                    async def switch_tf(tf_val: str):
+                        c_state["tf"] = tf_val
+                        chart_holder.clear()
+                        with chart_holder:
+                            ui.spinner("dots", size="sm", color="emerald")
+                        c_state["data"] = await run.io_bound(get_ohlcv_indicators, s["symbol"], tf_val)
+                        draw_charts()
+
+                    with ui.row().classes("w-full justify-between items-center"):
+                        ui.toggle(["1D", "1W", "1M", "3M", "6M"], value="1D", on_change=lambda e: switch_tf(e.value)).props("no-caps dense size=xs color=emerald")
+                        ui.button("Full Screen", icon="fullscreen", on_click=fs_dlg.open).props("outline dense no-caps size=xs color=sky")
+                    draw_charts()
                 with ui.tab_panel(tsim).classes("p-1 gap-2"):
                     sim_box = ui.column().classes("w-full gap-1.5")
                     def load_sim(win: int = 60):
