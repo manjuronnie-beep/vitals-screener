@@ -1,3 +1,4 @@
+from pipeline.image_matcher import match_image_chart
 import os, sqlite3, sys
 from pathlib import Path
 from nicegui import app, run, ui
@@ -176,6 +177,38 @@ def index():
                 ui.button("Save", on_click=lambda: (save_custom_ratio(r_name.value, r_form.value, r_filt.value), r_dlg.close(), ui.notify("Saved!", color="positive"), feed.refresh())).props("dense color=emerald")
 
         q_box = ui.input(placeholder="Query: CHG > 3 AND DELIV > 65 (or ticker)...", on_change=lambda e: (st.update({"query": e.value, "ind": None}), feed.refresh())).classes("w-full").props("dense outlined clearable")
+        with ui.dialog() as scan_dlg, ui.card().classes("bg-slate-900 border border-slate-700 w-80 p-4 gap-2"):
+            ui.label("AI CHART PATTERN FINDER").classes("text-xs font-bold text-emerald-400")
+            win_sel = ui.toggle({30: "30D Swing", 60: "60D Base"}, value=60).props("no-caps dense size=xs color=emerald")
+            scan_res = ui.column().classes("w-full gap-1.5 max-h-80 overflow-y-auto")
+            async def on_chart_upload(e):
+                scan_res.clear()
+                with scan_res:
+                    ui.spinner("dots", size="sm", color="emerald")
+                    ui.label("Tracing pattern & scanning NSE stocks...").classes("text-xs text-slate-400")
+                raw = await e.file.read()
+                try:
+                    hits = await run.io_bound(match_image_chart, raw, e.file.content_type or "image/png", win_sel.value)
+                except Exception as err:
+                    scan_res.clear()
+                    with scan_res:
+                        ui.label(str(err)).classes("text-xs text-rose-400")
+                    return
+                scan_res.clear()
+                with scan_res:
+                    if not hits:
+                        ui.label("No close matches found.").classes("text-xs text-slate-400")
+                    for m in hits:
+                        mc = ui.card().classes("w-full bg-slate-950 p-2 border border-slate-800 cursor-pointer")
+                        mc.on("click", lambda _, x=m: (scan_dlg.close(), open_vitals(x)))
+                        with mc:
+                            with ui.row().classes("w-full justify-between items-center"):
+                                ui.label(m["symbol"]).classes("font-mono font-bold text-sky-400 text-xs")
+                                ui.badge(f"{m['similarity']}% Match", color="emerald").props("dense")
+                            ui.label(f"₹{m['close']} ({m['pct_change']:+.2f}%) · {m['industry']}").classes("text-xs text-slate-400 truncate")
+            ui.upload(label="Upload Chart Screenshot", auto_upload=True, on_upload=on_chart_upload).props("accept=image/* flat dense color=emerald").classes("w-full")
+            ui.button("Close", on_click=scan_dlg.close).props("flat dense color=grey").classes("self-end")
+
         with ui.row().classes("w-full items-center justify-between gap-1"):
             with ui.row().classes("gap-1 flex-wrap"):
                 for label, formula in PRESETS.items():
@@ -184,6 +217,7 @@ def index():
                     if cr["filter"]:
                         ui.button(cr["name"], on_click=lambda _, f=cr["filter"]: (q_box.set_value(f), st.update({"query": f, "ind": None}), feed.refresh())).props("outline dense size=xs color=amber")
                 ui.button("+ RATIO", on_click=r_dlg.open).props("dense size=xs color=sky")
+                ui.button("SCAN CHART", icon="image_search", on_click=scan_dlg.open).props("dense size=xs color=purple")
             ui.toggle(["Cards", "Table"], value="Cards", on_change=lambda e: (st.update({"view": e.value}), feed.refresh())).props("no-caps dense size=sm color=sky")
 
         @ui.refreshable
