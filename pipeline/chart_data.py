@@ -1,7 +1,39 @@
+import numpy as np
 import pandas as pd
 import yfinance as yf
 
 TF_RULES = {"1D": None, "1W": "W-FRI", "1M": "ME", "3M": "QE", "6M": "2QE"}
+
+def _supertrend(df: pd.DataFrame, period: int = 10, mult: float = 3.0):
+    h, l, c = df["High"], df["Low"], df["Close"]
+    tr = pd.concat([h - l, (h - c.shift(1)).abs(), (l - c.shift(1)).abs()], axis=1).max(axis=1)
+    atr = tr.ewm(alpha=1 / period, adjust=False).mean()
+    hl2 = (h + l) / 2.0
+    upper, lower, close = (hl2 + mult * atr).to_numpy(), (hl2 - mult * atr).to_numpy(), c.to_numpy()
+    st = np.full(len(df), np.nan)
+    bull = True
+    for i in range(1, len(df)):
+        if close[i - 1] <= upper[i - 1]:
+            upper[i] = min(upper[i], upper[i - 1])
+        if close[i - 1] >= lower[i - 1]:
+            lower[i] = max(lower[i], lower[i - 1])
+        if bull and close[i] < lower[i]:
+            bull = False
+        elif not bull and close[i] > upper[i]:
+            bull = True
+        st[i] = lower[i] if bull else upper[i]
+    return pd.Series(st, index=df.index)
+
+def _adx(df: pd.DataFrame, period: int = 14):
+    h, l, c = df["High"], df["Low"], df["Close"]
+    up, dn = h.diff(), -l.diff()
+    pdm, ndm = up.where((up > dn) & (up > 0), 0.0), dn.where((dn > up) & (dn > 0), 0.0)
+    tr = pd.concat([h - l, (h - c.shift(1)).abs(), (l - c.shift(1)).abs()], axis=1).max(axis=1)
+    atr = tr.ewm(alpha=1 / period, adjust=False).mean().replace(0, np.nan)
+    pdi = 100 * (pdm.ewm(alpha=1 / period, adjust=False).mean() / atr)
+    ndi = 100 * (ndm.ewm(alpha=1 / period, adjust=False).mean() / atr)
+    dx = 100 * ((pdi - ndi).abs() / (pdi + ndi).replace(0, np.nan))
+    return dx.ewm(alpha=1 / period, adjust=False).mean(), pdi, ndi
 
 def get_ohlcv_indicators(symbol: str, tf: str = "1D") -> dict:
     df = yf.Ticker(f"{symbol}.NS").history(period="max")
@@ -9,35 +41,38 @@ def get_ohlcv_indicators(symbol: str, tf: str = "1D") -> dict:
         return {}
     rule = TF_RULES.get(tf)
     if rule:
-        df = df.resample(rule).agg({
-            "Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"
-        }).dropna()
+        df = df.resample(rule).agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
     if df.empty:
         return {}
-
-    ema20_s = df["Close"].ewm(span=20, min_periods=20).mean()
-    ema50_s = df["Close"].ewm(span=50, min_periods=50).mean()
-    ema200_s = df["Close"].ewm(span=200, min_periods=200).mean()
-
-    delta = df["Close"].diff()
-    gain = delta.clip(lower=0).ewm(alpha=1/14, adjust=False).mean()
-    loss = (-delta.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()
-    rs = gain / loss.replace(0, pd.NA)
-    rsi_s = 100 - (100 / (1 + rs))
-
+    c, h, l, v = df["Close"], df["High"], df["Low"], df["Volume"]
+    ema20, ema50, ema200 = c.ewm(span=20, min_periods=20).mean(), c.ewm(span=50, min_periods=50).mean(), c.ewm(span=200, min_periods=200).mean()
+    st = _supertrend(df)
+    bb_mid, bb_std = c.rolling(20).mean(), c.rolling(20).std()
+    bb_up, bb_lo = bb_mid + 2 * bb_std, bb_mid - 2 * bb_std
+    tenkan, kijun = (h.rolling(9).max() + l.rolling(9).min()) / 2, (h.rolling(26).max() + l.rolling(26).min()) / 2
+    span_a, span_b = ((tenkan + kijun) / 2).shift(26), ((h.rolling(52).max() + l.rolling(52).min()) / 2).shift(26)
+    vwap = (((h + l + c) / 3) * v).rolling(20).sum() / v.rolling(20).sum().replace(0, np.nan)
+    delta = c.diff()
+    rs = delta.clip(lower=0).ewm(alpha=1/14, adjust=False).mean() / (-delta.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean().replace(0, pd.NA)
+    rsi = 100 - (100 / (1 + rs))
+    adx, pdi, ndi = _adx(df)
+    obv = (np.sign(c.diff()).fillna(0) * v).cumsum() / 1e5
+    macd = c.ewm(span=12).mean() - c.ewm(span=26).mean()
+    macd_sig = macd.ewm(span=9).mean()
+    macd_hist = macd - macd_sig
     df = df.tail(120)
     idx = df.index
-    dates = [str(i)[:10] for i in idx]
-    ohlc = [[round(float(r["Open"]), 2), round(float(r["Close"]), 2), round(float(r["Low"]), 2), round(float(r["High"]), 2)] for _, r in df.iterrows()]
-    vols = [{"value": int(r["Volume"]), "itemStyle": {"color": "#22c55e" if r["Close"] >= r["Open"] else "#ef4444"}} for _, r in df.iterrows()]
-
-    def _fmt(s):
-        return [round(float(v), 2) if pd.notna(v) else None for v in s.loc[idx]]
-
+    fmt = lambda s, d=2: [round(float(x), d) if pd.notna(x) else None for x in s.loc[idx]]
     return {
-        "dates": dates, "ohlc": ohlc, "vols": vols,
-        "ema20": _fmt(ema20_s), "ema50": _fmt(ema50_s), "ema200": _fmt(ema200_s),
-        "rsi": [round(float(v), 1) if pd.notna(v) else 50.0 for v in rsi_s.loc[idx]],
+        "dates": [str(i)[:10] for i in idx],
+        "ohlc": [[round(float(r["Open"]), 2), round(float(r["Close"]), 2), round(float(r["Low"]), 2), round(float(r["High"]), 2)] for _, r in df.iterrows()],
+        "vols": [{"value": int(r["Volume"]), "itemStyle": {"color": "#22c55e" if r["Close"] >= r["Open"] else "#ef4444"}} for _, r in df.iterrows()],
+        "ema20": fmt(ema20), "ema50": fmt(ema50), "ema200": fmt(ema200),
+        "st": fmt(st), "bb_up": fmt(bb_up), "bb_lo": fmt(bb_lo),
+        "tenkan": fmt(tenkan), "kijun": fmt(kijun), "span_a": fmt(span_a), "span_b": fmt(span_b),
+        "vwap": fmt(vwap), "rsi": fmt(rsi, 1),
+        "adx": fmt(adx, 1), "pdi": fmt(pdi, 1), "ndi": fmt(ndi, 1),
+        "obv": fmt(obv, 2), "macd": fmt(macd, 2), "macd_sig": fmt(macd_sig, 2), "macd_hist": fmt(macd_hist, 2),
     }
 
 import json, sqlite3

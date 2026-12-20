@@ -18,16 +18,51 @@ def make_bar(o: float, h: float, l: float, c: float):
         "config": {"displayModeBar": False, "staticPlot": True},
     }
 
-def build_echart_opt(d: dict) -> dict:
+def build_echart_opt(d: dict, overlays: list, osc: str) -> dict:
+    series = [
+        {"name": "Price", "type": "candlestick", "data": d["ohlc"], "xAxisIndex": 0, "yAxisIndex": 0,
+         "itemStyle": {"color": "#22c55e", "color0": "#ef4444", "borderColor": "#22c55e", "borderColor0": "#ef4444"}},
+        {"name": "Vol", "type": "bar", "data": d["vols"], "xAxisIndex": 1, "yAxisIndex": 1},
+    ]
+    ln = lambda name, key, clr, w=1.2, dash="solid": {"name": name, "type": "line", "data": d.get(key, []), "showSymbol": False, "lineStyle": {"width": w, "color": clr, "type": dash}, "xAxisIndex": 0, "yAxisIndex": 0}
+    if "EMA" in overlays:
+        series += [ln("EMA20", "ema20", "#38bdf8"), ln("EMA50", "ema50", "#f59e0b"), ln("EMA200", "ema200", "#f43f5e", 1.5)]
+    if "SuperTrend" in overlays:
+        series.append(ln("SuperTrend", "st", "#10b981", 1.6))
+    if "Bollinger" in overlays:
+        series += [ln("BB Up", "bb_up", "#818cf8", 1.0, "dashed"), ln("BB Lo", "bb_lo", "#818cf8", 1.0, "dashed")]
+    if "Ichimoku" in overlays:
+        series += [ln("Tenkan", "tenkan", "#22d3ee", 1.0), ln("Kijun", "kijun", "#fb7185", 1.0), ln("SpanA", "span_a", "#34d399", 0.9, "dotted"), ln("SpanB", "span_b", "#f87171", 0.9, "dotted")]
+    if "VWAP" in overlays:
+        series.append(ln("VWAP20", "vwap", "#eab308", 1.5))
+
+    y_osc = {"scale": True, "splitLine": {"lineStyle": {"color": "#1e293b"}}, "axisLabel": {"color": "#94a3b8", "fontSize": 9}, "gridIndex": 2}
+    if osc == "RSI":
+        y_osc.update({"min": 0, "max": 100, "splitNumber": 2})
+        series.append({"name": "RSI", "type": "line", "data": d["rsi"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#a855f7"}, "xAxisIndex": 2, "yAxisIndex": 2})
+    elif osc == "ADX":
+        series += [
+            {"name": "ADX", "type": "line", "data": d["adx"], "showSymbol": False, "lineStyle": {"width": 1.5, "color": "#facc15"}, "xAxisIndex": 2, "yAxisIndex": 2},
+            {"name": "+DI", "type": "line", "data": d["pdi"], "showSymbol": False, "lineStyle": {"width": 1.0, "color": "#22c55e"}, "xAxisIndex": 2, "yAxisIndex": 2},
+            {"name": "-DI", "type": "line", "data": d["ndi"], "showSymbol": False, "lineStyle": {"width": 1.0, "color": "#ef4444"}, "xAxisIndex": 2, "yAxisIndex": 2},
+        ]
+    elif osc == "OBV":
+        series.append({"name": "OBV(L)", "type": "line", "data": d["obv"], "showSymbol": False, "lineStyle": {"width": 1.4, "color": "#38bdf8"}, "areaStyle": {"opacity": 0.12}, "xAxisIndex": 2, "yAxisIndex": 2})
+    elif osc == "MACD":
+        series += [
+            {"name": "Hist", "type": "bar", "data": d["macd_hist"], "itemStyle": {"color": "#64748b"}, "xAxisIndex": 2, "yAxisIndex": 2},
+            {"name": "MACD", "type": "line", "data": d["macd"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#38bdf8"}, "xAxisIndex": 2, "yAxisIndex": 2},
+            {"name": "Signal", "type": "line", "data": d["macd_sig"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#f97316"}, "xAxisIndex": 2, "yAxisIndex": 2},
+        ]
     return {
         "backgroundColor": "#020617",
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
-        "legend": {"data": ["Price", "EMA20", "EMA50", "EMA200", "RSI"], "textStyle": {"color": "#94a3b8", "fontSize": 10}, "top": 0},
+        "legend": {"textStyle": {"color": "#94a3b8", "fontSize": 9}, "top": 0},
         "axisPointer": {"link": [{"xAxisIndex": "all"}]},
         "grid": [
-            {"left": "13%", "right": "3%", "top": "11%", "height": "46%"},
-            {"left": "13%", "right": "3%", "top": "60%", "height": "14%"},
-            {"left": "13%", "right": "3%", "top": "77%", "height": "17%"},
+            {"left": "13%", "right": "3%", "top": "12%", "height": "45%"},
+            {"left": "13%", "right": "3%", "top": "60%", "height": "13%"},
+            {"left": "13%", "right": "3%", "top": "76%", "height": "18%"},
         ],
         "xAxis": [
             {"type": "category", "data": d["dates"], "axisLabel": {"show": False}, "gridIndex": 0},
@@ -37,17 +72,10 @@ def build_echart_opt(d: dict) -> dict:
         "yAxis": [
             {"scale": True, "splitLine": {"lineStyle": {"color": "#1e293b"}}, "axisLabel": {"color": "#94a3b8", "fontSize": 9}, "gridIndex": 0},
             {"splitNumber": 2, "axisLabel": {"show": False}, "splitLine": {"show": False}, "gridIndex": 1},
-            {"min": 0, "max": 100, "splitNumber": 2, "axisLabel": {"color": "#94a3b8", "fontSize": 9}, "splitLine": {"lineStyle": {"color": "#1e293b"}}, "gridIndex": 2},
+            y_osc,
         ],
         "dataZoom": [{"type": "inside", "xAxisIndex": [0, 1, 2], "start": 40, "end": 100}],
-        "series": [
-            {"name": "Price", "type": "candlestick", "data": d["ohlc"], "xAxisIndex": 0, "yAxisIndex": 0, "itemStyle": {"color": "#22c55e", "color0": "#ef4444", "borderColor": "#22c55e", "borderColor0": "#ef4444"}},
-            {"name": "EMA20", "type": "line", "data": d["ema20"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#38bdf8"}, "xAxisIndex": 0, "yAxisIndex": 0},
-            {"name": "EMA50", "type": "line", "data": d["ema50"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#f59e0b"}, "xAxisIndex": 0, "yAxisIndex": 0},
-            {"name": "EMA200", "type": "line", "data": d["ema200"], "showSymbol": False, "lineStyle": {"width": 1.5, "color": "#f43f5e"}, "xAxisIndex": 0, "yAxisIndex": 0},
-            {"name": "Vol", "type": "bar", "data": d["vols"], "xAxisIndex": 1, "yAxisIndex": 1},
-            {"name": "RSI", "type": "line", "data": d["rsi"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#a855f7"}, "xAxisIndex": 2, "yAxisIndex": 2},
-        ],
+        "series": series,
     }
 
 def render_table(title: str, block: dict):
@@ -113,7 +141,7 @@ def index():
                     for k, v in data["summary"].items():
                         ui.label(f"{k}: {v}").classes("text-xs font-mono text-slate-300")
                 with ui.tab_panel(tc).classes("p-1 gap-2"):
-                    c_state = {"tf": "1D", "data": cd}
+                    c_state = {"tf": "1D", "data": cd, "ov": ["EMA", "SuperTrend"], "osc": "RSI"}
                     chart_holder = ui.column().classes("w-full")
 
                     with ui.dialog().props("maximized") as fs_dlg, ui.card().classes("bg-slate-950 w-full h-full p-2 gap-1"):
@@ -121,6 +149,11 @@ def index():
                             ui.label(f"{s['symbol']} · FULL CHART").classes("font-mono font-bold text-sky-400 text-sm")
                             ui.toggle(["1D", "1W", "1M", "3M", "6M"], value="1D", on_change=lambda e: switch_tf(e.value)).props("no-caps dense size=xs color=emerald")
                             ui.button(icon="close", on_click=fs_dlg.close).props("flat dense color=white")
+                        with ui.row().classes("w-full items-center gap-1 flex-wrap px-1"):
+                            ui.select(["EMA", "SuperTrend", "Bollinger", "Ichimoku", "VWAP"], multiple=True, value=["EMA", "SuperTrend"], label="Overlays",
+                                      on_change=lambda e: (c_state.update({"ov": e.value}), draw_charts())).props("dense outlined dark use-chips options-dense").classes("flex-1 text-xs")
+                            ui.toggle(["RSI", "ADX", "OBV", "MACD"], value="RSI",
+                                      on_change=lambda e: (c_state.update({"osc": e.value}), draw_charts())).props("no-caps dense size=xs color=purple")
                         fs_holder = ui.column().classes("w-full flex-1")
 
                     def draw_charts():
@@ -131,11 +164,11 @@ def index():
                             with chart_holder:
                                 ui.label("No OHLCV data for this timeframe.").classes("text-xs text-slate-500")
                             return
-                        opt = build_echart_opt(d_cur)
+                        opt = build_echart_opt(d_cur, c_state["ov"], c_state["osc"])
                         with chart_holder:
                             ui.echart(opt).classes("w-full").style("height: 440px")
                         with fs_holder:
-                            ui.echart(opt).classes("w-full").style("height: calc(100vh - 85px)")
+                            ui.echart(opt).classes("w-full").style("height: calc(100vh - 135px)")
 
                     async def switch_tf(tf_val: str):
                         c_state["tf"] = tf_val
@@ -143,7 +176,12 @@ def index():
                         with chart_holder:
                             ui.spinner("dots", size="sm", color="emerald")
                         c_state["data"] = await run.io_bound(get_ohlcv_indicators, s["symbol"], tf_val)
-                        draw_charts()
+                        with ui.row().classes("w-full items-center gap-1 flex-wrap"):
+                        ui.select(["EMA", "SuperTrend", "Bollinger", "Ichimoku", "VWAP"], multiple=True, value=["EMA", "SuperTrend"], label="Overlays",
+                                  on_change=lambda e: (c_state.update({"ov": e.value}), draw_charts())).props("dense outlined dark use-chips options-dense").classes("flex-1 text-xs")
+                        ui.toggle(["RSI", "ADX", "OBV", "MACD"], value="RSI",
+                                  on_change=lambda e: (c_state.update({"osc": e.value}), draw_charts())).props("no-caps dense size=xs color=purple")
+                    draw_charts()
 
                     with ui.row().classes("w-full justify-between items-center"):
                         ui.toggle(["1D", "1W", "1M", "3M", "6M"], value="1D", on_change=lambda e: switch_tf(e.value)).props("no-caps dense size=xs color=emerald")
