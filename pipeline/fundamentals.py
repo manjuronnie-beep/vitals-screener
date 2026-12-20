@@ -4,28 +4,30 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
+import re
 import requests as req
 
+def _last_pct(html_chunk: str, label: str):
+    m = re.search(rf"{label}.*?</tr>", html_chunk, re.I | re.S)
+    if not m:
+        return None
+    nums = re.findall(r">(\d+(?:\.\d+)?)%?<", m.group(0))
+    return float(nums[-1]) if nums else None
+
 def _fetch_nse_holdings(symbol: str):
-    url = "https://" + "www.screener.in" + "/company/" + symbol + "/"
-    try:
-        r = req.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
-        if r.status_code != 200:
-            return None, None
-        tables = pd.read_html(r.text)
-        for df in tables:
-            first_col = df.iloc[:, 0].astype(str).str.lower()
-            if first_col.str.contains("promoter").any():
-                prom_row = df[first_col.str.contains("promoter")].iloc[0]
-                prom = float(str(prom_row.iloc[-1]).replace("%", "").strip())
-                fii, dii = 0.0, 0.0
-                if first_col.str.contains("fii").any():
-                    fii = float(str(df[first_col.str.contains("fii")].iloc[0].iloc[-1]).replace("%", "").strip() or 0)
-                if first_col.str.contains("dii").any():
-                    dii = float(str(df[first_col.str.contains("dii")].iloc[0].iloc[-1]).replace("%", "").strip() or 0)
+    for suffix in ["", "consolidated/"]:
+        url = "https://" + "www.screener.in" + "/company/" + symbol + "/" + suffix
+        try:
+            r = req.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
+            if r.status_code != 200:
+                continue
+            prom = _last_pct(r.text, r"Promoters")
+            if prom is not None:
+                fii = _last_pct(r.text, r"FIIs") or 0.0
+                dii = _last_pct(r.text, r"DIIs") or 0.0
                 return round(prom, 1), round(fii + dii, 1)
-    except Exception:
-        pass
+        except Exception:
+            pass
     return None, None
 
 DB_PATH = Path("data/vitals.db")
