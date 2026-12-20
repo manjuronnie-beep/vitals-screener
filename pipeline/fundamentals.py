@@ -75,8 +75,15 @@ def get_company_vitals(symbol: str, force_refresh: bool = False) -> dict:
     rev_lat = float(inc.loc["Total Revenue"].iloc[0]) if (inc is not None and not inc.empty and "Total Revenue" in inc.index) else 0.0
     opm = round(((info.get("operatingMargins") or (op_inc / rev_lat if rev_lat > 0 else 0)) * 100), 1)
     rev_g = round((info.get("revenueGrowth") or 0) * 100, 1)
-    insider = round((info.get("heldPercentInsiders") or 0) * 100, 1)
-    inst = round((info.get("heldPercentInstitutions") or 0) * 100, 1)
+    mh = getattr(t, "major_holders", None)
+    mh_map = {}
+    if mh is not None and not mh.empty:
+        for idx, row in mh.iterrows():
+            mh_map[str(idx).lower()] = float(row.iloc[0])
+    ins_raw = info.get("heldPercentInsiders") or mh_map.get("insiderspercentheld")
+    inst_raw = info.get("heldPercentInstitutions") or mh_map.get("institutionspercentheld")
+    insider = round(ins_raw * 100, 1) if ins_raw else None
+    inst = round(inst_raw * 100, 1) if inst_raw else None
     h52 = info.get("fiftyTwoWeekHigh") or (round(float(hist["High"].max()), 2) if not hist.empty else None)
     l52 = info.get("fiftyTwoWeekLow") or (round(float(hist["Low"].min()), 2) if not hist.empty else None)
     q_cols, q_rows = _df_to_crores(t.quarterly_income_stmt, [
@@ -109,7 +116,7 @@ def get_company_vitals(symbol: str, force_refresh: bool = False) -> dict:
     cfo = info.get("operatingCashflow") or cfo_stmt
     pat = info.get("netIncomeToCommon") or 0
     cash_sc = min(98, max(35, int((cfo / pat) * 75))) if (pat > 0 and cfo > 0) else (72 if cfo > 0 else 40)
-    gov_sc = min(96, max(45, int(50 + insider * 0.65 - min(25, de * 15))))
+    gov_sc = min(96, max(45, int(50 + (insider if insider is not None else 40) * 0.65 - min(25, de * 15))))
     gro_sc = min(98, max(30, int(50 + rev_g * 0.8 + opm * 0.7)))
     val_sc = 85 if (pe and 0 < pe < 18) else (70 if (pe and pe < 30) else (52 if pe else 60))
 
@@ -122,7 +129,7 @@ def get_company_vitals(symbol: str, force_refresh: bool = False) -> dict:
             "OPM": f"{opm}%" if opm else "-",
             "Debt / Equity": f"{de:.2f}",
             "52W H / L": f"{h52} / {l52}" if h52 else "-",
-            "Prom / Inst": f"{insider}% / {inst}%",
+            "Prom / Inst": f"{insider}% / {inst}%" if (insider is not None or inst is not None) else "- / - (Check Screener)",
         },
         "rings": {
             "Cash Reality (CFO/PAT)": cash_sc,
