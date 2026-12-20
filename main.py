@@ -2,6 +2,7 @@ import os, sqlite3, sys
 from pathlib import Path
 from nicegui import app, run, ui
 app.add_static_files("/static", "static")
+from pipeline.screener_engine import PRESETS, run_screener_query
 from pipeline.fundamentals import (
     get_company_vitals, get_note, save_note
 )
@@ -82,7 +83,7 @@ def render_table(title: str, block: dict):
 def index():
     ui.dark_mode().enable()
     ui.add_head_html("<link rel=\"manifest\" href=\"/static/manifest.json\"><link rel=\"apple-touch-icon\" href=\"/static/icon.png\">")
-    st = {"mode": "Mid", "query": "", "ind": None}
+    st = {"mode": "Mid", "query": "", "ind": None, "view": "Cards"}
     with ui.left_drawer(value=False).classes(
         "bg-slate-900 border-r border-slate-800 p-3"
     ) as l_draw:
@@ -162,14 +163,28 @@ def index():
             ).props("flat dense color=grey")
 
     with ui.column().classes("w-full p-3 gap-3 bg-slate-950 min-h-screen"):
-        ui.input(placeholder="Search NSE stocks...",
+        q_box = ui.input(
+            placeholder="Query: CHG > 3 AND DELIV > 65 (or ticker)...",
             on_change=lambda e: (
-                st.update({"query": e.value.strip().upper(), "ind": None}),
-                feed.refresh())).classes("w-full").props("dense outlined")
+                st.update({"query": e.value, "ind": None}),
+                feed.refresh())).classes("w-full").props("dense outlined clearable")
+        with ui.row().classes("w-full items-center justify-between gap-1"):
+            with ui.row().classes("gap-1 flex-wrap"):
+                for label, formula in PRESETS.items():
+                    ui.button(label, on_click=lambda _, f=formula: (
+                        q_box.set_value(f),
+                        st.update({"query": f, "ind": None}),
+                        feed.refresh())).props("outline dense size=xs color=emerald")
+            ui.toggle(["Cards", "Table"], value="Cards",
+                on_change=lambda e: (st.update({"view": e.value}), feed.refresh())
+            ).props("no-caps dense size=sm color=sky")
 
         @ui.refreshable
         def feed():
-            td, grp = load_grouped_stocks(st["mode"], st["query"])
+            td, flat = run_screener_query(st["query"], st["mode"])
+            grp = {}
+            for r in flat:
+                grp.setdefault(r["industry"], []).append(r)
             d_list.clear()
             with d_list:
                 for ind, items in sorted(
@@ -181,7 +196,20 @@ def index():
                     with r:
                         ui.label(ind).classes("text-xs truncate w-44")
                         ui.badge(str(len(items)), color="emerald")
-            ui.label(f"NSE EOD · {td}").classes("text-xs text-slate-400")
+            ui.label(f"NSE EOD · {td} · {len(flat)} matches").classes("text-xs text-slate-400")
+            if st["view"] == "Table":
+                cols = [
+                    {"name": "symbol", "label": "Stock", "field": "symbol", "align": "left", "sortable": True},
+                    {"name": "close", "label": "CMP", "field": "close", "sortable": True},
+                    {"name": "pct_change", "label": "Chg%", "field": "pct_change", "sortable": True},
+                    {"name": "deliv_per", "label": "Deliv%", "field": "deliv_per", "sortable": True},
+                    {"name": "pe", "label": "P/E", "field": "pe", "sortable": True},
+                    {"name": "roe", "label": "ROE%", "field": "roe", "sortable": True},
+                    {"name": "vital_score", "label": "Vital", "field": "vital_score", "sortable": True},
+                ]
+                tbl = ui.table(columns=cols, rows=flat, row_key="symbol", pagination=15).props("dense flat dark bordered").classes("w-full text-xs")
+                tbl.on("rowClick", lambda e: open_vitals(e.args[1]))
+                return
             for ind, items in sorted(
                 grp.items(), key=lambda x: len(x[1]), reverse=True):
                 if st["ind"] and ind != st["ind"]:
