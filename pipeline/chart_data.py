@@ -9,7 +9,7 @@ def _supertrend(df: pd.DataFrame, period: int = 10, mult: float = 3.0):
     tr = pd.concat([h - l, (h - c.shift(1)).abs(), (l - c.shift(1)).abs()], axis=1).max(axis=1)
     atr = tr.ewm(alpha=1 / period, adjust=False).mean()
     hl2 = (h + l) / 2.0
-    upper, lower, close = (hl2 + mult * atr).to_numpy(), (hl2 - mult * atr).to_numpy(), c.to_numpy()
+    upper, lower, close = (hl2 + mult * atr).to_numpy(copy=True), (hl2 - mult * atr).to_numpy(copy=True), c.to_numpy(copy=True)
     st = np.full(len(df), np.nan)
     bull = True
     for i in range(1, len(df)):

@@ -116,7 +116,10 @@ def index():
             ui.spinner("dots", size="sm", color="emerald")
         try:
             data = await run.io_bound(get_company_vitals, s["symbol"], refresh)
-            cd = await run.io_bound(get_ohlcv_indicators, s["symbol"])
+            try:
+                cd = await run.io_bound(get_ohlcv_indicators, s["symbol"])
+            except Exception:
+                cd = {}
         except Exception as err:
             d_box.clear()
             with d_box:
