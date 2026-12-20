@@ -28,7 +28,7 @@ def build_echart_opt(d: dict, overlays: list, osc: str) -> dict:
     if "EMA" in overlays:
         series += [ln("EMA20", "ema20", "#38bdf8"), ln("EMA50", "ema50", "#f59e0b"), ln("EMA200", "ema200", "#f43f5e", 1.5)]
     if "SuperTrend" in overlays:
-        series.append(ln("SuperTrend", "st", "#10b981", 1.6))
+        series += [ln("ST Bull", "st_bull", "#22c55e", 1.7), ln("ST Bear", "st_bear", "#ef4444", 1.7)]
     if "Bollinger" in overlays:
         series += [ln("BB Up", "bb_up", "#818cf8", 1.0, "dashed"), ln("BB Lo", "bb_lo", "#818cf8", 1.0, "dashed")]
     if "Ichimoku" in overlays:

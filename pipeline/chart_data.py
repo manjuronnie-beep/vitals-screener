@@ -68,7 +68,7 @@ def get_ohlcv_indicators(symbol: str, tf: str = "1D") -> dict:
         "ohlc": [[round(float(r["Open"]), 2), round(float(r["Close"]), 2), round(float(r["Low"]), 2), round(float(r["High"]), 2)] for _, r in df.iterrows()],
         "vols": [{"value": int(r["Volume"]), "itemStyle": {"color": "#22c55e" if r["Close"] >= r["Open"] else "#ef4444"}} for _, r in df.iterrows()],
         "ema20": fmt(ema20), "ema50": fmt(ema50), "ema200": fmt(ema200),
-        "st": fmt(st), "bb_up": fmt(bb_up), "bb_lo": fmt(bb_lo),
+        "st": fmt(st), "st_bull": fmt(st.where(c >= st)), "st_bear": fmt(st.where(c < st)), "bb_up": fmt(bb_up), "bb_lo": fmt(bb_lo),
         "tenkan": fmt(tenkan), "kijun": fmt(kijun), "span_a": fmt(span_a), "span_b": fmt(span_b),
         "vwap": fmt(vwap), "rsi": fmt(rsi, 1),
         "adx": fmt(adx, 1), "pdi": fmt(pdi, 1), "ndi": fmt(ndi, 1),
