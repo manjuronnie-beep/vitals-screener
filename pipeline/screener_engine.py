@@ -106,8 +106,9 @@ def run_screener_query(raw_query: str, mode: str):
 
     q = raw_query.strip().upper()
     if q:
-        out = [x for x in enriched if q in x["symbol"]
-               or q in x["company_name"].upper()
+        q_ns = q.replace(" ", "")
+        out = [x for x in enriched if q_ns in x["symbol"].replace(" ", "")
+               or q_ns in x["company_name"].upper().replace(" ", "")
                or q in x["industry"].upper()]
     elif mode == "Short":
         out = [x for x in enriched if x["pct_change"] >= 2.0 and x["volume"] >= 50000]
