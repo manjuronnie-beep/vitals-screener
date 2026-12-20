@@ -71,7 +71,9 @@ def get_company_vitals(symbol: str, force_refresh: bool = False) -> dict:
     pb = info.get("priceToBook") or (round((mcap_cr * 1e7) / eq_lat, 2) if (mcap_cr > 0 and eq_lat > 0) else None)
     roe = round(((info.get("returnOnEquity") or (net_inc_lat / eq_lat if eq_lat > 0 else 0)) * 100), 1)
     de = round(((info.get("debtToEquity") / 100) if info.get("debtToEquity") else (debt_lat / eq_lat if eq_lat > 0 else 0.0)), 2)
-    opm = round((info.get("operatingMargins") or 0) * 100, 1)
+    op_inc = float(inc.loc["Operating Income"].iloc[0]) if (inc is not None and not inc.empty and "Operating Income" in inc.index) else 0.0
+    rev_lat = float(inc.loc["Total Revenue"].iloc[0]) if (inc is not None and not inc.empty and "Total Revenue" in inc.index) else 0.0
+    opm = round(((info.get("operatingMargins") or (op_inc / rev_lat if rev_lat > 0 else 0)) * 100), 1)
     rev_g = round((info.get("revenueGrowth") or 0) * 100, 1)
     insider = round((info.get("heldPercentInsiders") or 0) * 100, 1)
     inst = round((info.get("heldPercentInstitutions") or 0) * 100, 1)
@@ -102,7 +104,9 @@ def get_company_vitals(symbol: str, force_refresh: bool = False) -> dict:
         ("Free CF", ["Free Cash Flow"]),
     ])
 
-    cfo = info.get("operatingCashflow") or 0
+    cf_df = t.cash_flow
+    cfo_stmt = float(cf_df.loc["Operating Cash Flow"].iloc[0]) if (cf_df is not None and not cf_df.empty and "Operating Cash Flow" in cf_df.index) else 0.0
+    cfo = info.get("operatingCashflow") or cfo_stmt
     pat = info.get("netIncomeToCommon") or 0
     cash_sc = min(98, max(35, int((cfo / pat) * 75))) if (pat > 0 and cfo > 0) else (72 if cfo > 0 else 40)
     gov_sc = min(96, max(45, int(50 + insider * 0.65 - min(25, de * 15))))

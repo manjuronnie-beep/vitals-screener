@@ -121,8 +121,10 @@ def index():
                 "w-full justify-between items-center"):
                 ui.label(s["symbol"]).classes(
                     "font-mono text-xl font-bold text-sky-400")
-                ui.button(icon="close",
-                          on_click=r_draw.hide).props("flat dense")
+                with ui.row().classes("gap-1"):
+                    ui.link("Screener", f"https://screener.in{s['symbol']}/", new_tab=True).classes("text-xs text-emerald-400 underline")
+                    ui.link("BSE", f"https://bseindia.com{s['symbol'].lower()}/", new_tab=True).classes("text-xs text-amber-400 underline")
+                    ui.button(icon="close", on_click=r_draw.hide).props("flat dense")
             with ui.tabs().classes("w-full text-xs") as tabs:
                 t1 = ui.tab("Vitals")
                 t2 = ui.tab("P&L")
