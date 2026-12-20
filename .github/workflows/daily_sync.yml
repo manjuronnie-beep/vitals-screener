@@ -19,6 +19,8 @@ jobs:
       - run: python pipeline/fetch_data.py
       - run: python pipeline/bse_updates.py
         continue-on-error: true
+      - run: python -m pipeline.pattern_sync
+        continue-on-error: true
       - run: python -m pipeline.batch_fundamentals
         continue-on-error: true
       - run: |

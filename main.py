@@ -1,7 +1,7 @@
 import os, sqlite3, sys
 from pathlib import Path
 from nicegui import app, run, ui
-from pipeline.chart_data import get_ohlcv_indicators
+from pipeline.chart_data import find_similar_charts, get_ohlcv_indicators
 from pipeline.custom_ratios import load_custom_ratios, save_custom_ratio
 from pipeline.fundamentals import get_company_vitals, get_note, save_note
 from pipeline.screener_engine import PRESETS, run_screener_query
@@ -98,6 +98,7 @@ def index():
             with ui.tabs().classes("w-full text-xs") as tabs:
                 t1 = ui.tab("Vitals")
                 tc = ui.tab("Chart")
+                tsim = ui.tab("Similar")
                 t2 = ui.tab("P&L")
                 t3 = ui.tab("BS/CF")
                 t4 = ui.tab("Thesis")
@@ -114,6 +115,28 @@ def index():
                         ui.echart(build_echart_opt(cd)).classes("w-full").style("height: 360px")
                     else:
                         ui.label("No OHLCV history available.").classes("text-xs text-slate-500")
+                with ui.tab_panel(tsim).classes("p-1 gap-2"):
+                    sim_box = ui.column().classes("w-full gap-1.5")
+                    def load_sim(win: int = 60):
+                        sim_box.clear()
+                        with sim_box:
+                            matches = find_similar_charts(s["symbol"], win)
+                            if not matches:
+                                ui.label("No shape data available yet.").classes("text-xs text-slate-500")
+                            for m in matches:
+                                mc = ui.card().classes("w-full bg-slate-950 p-2 border border-slate-800 cursor-pointer")
+                                mc.on("click", lambda _, x=m: open_vitals(x))
+                                with mc:
+                                    with ui.row().classes("w-full justify-between items-center"):
+                                        ui.label(m["symbol"]).classes("font-mono font-bold text-sky-400 text-sm")
+                                        ui.badge(f"{m['similarity']}% Match", color="emerald").props("dense")
+                                    with ui.row().classes("w-full justify-between items-center mt-1"):
+                                        ui.label(f"₹{m['close']} ({m['pct_change']:+.2f}%)").classes("font-mono text-xs text-slate-300")
+                                        ui.label(m["industry"]).classes("text-xs text-slate-500 truncate w-36 text-right")
+                    with ui.row().classes("w-full justify-between items-center"):
+                        ui.label("PATTERN TWINS").classes("text-xs font-bold text-emerald-400")
+                        ui.toggle({30: "30D Swing", 60: "60D Base"}, value=60, on_change=lambda e: load_sim(e.value)).props("no-caps dense size=xs color=emerald")
+                    load_sim(60)
                 with ui.tab_panel(t2).classes("p-1"):
                     render_table("QUARTERLY", data["quarterly"])
                     render_table("ANNUAL P&L", data["annual"])
