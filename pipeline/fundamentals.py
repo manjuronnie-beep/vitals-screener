@@ -4,21 +4,26 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
-from curl_cffi import requests as cffi_req
+import requests as req
 
 def _fetch_nse_holdings(symbol: str):
+    url = "https://" + "www.screener.in" + "/company/" + symbol + "/"
     try:
-        s = cffi_req.Session(impersonate="chrome124")
-        s.headers.update({"User-Agent": "Mozilla/5.0", "Referer": "https://nseindia.com"})
-        s.get("https://nseindia.com", timeout=10)
-        r = s.get(f"https://nseindia.com{symbol}", timeout=12)
-        rows = r.json() if r.status_code == 200 else []
-        if rows:
-            lat = rows[0]
-            prom = lat.get("pr_and_prgrp")
-            pub = lat.get("public_val")
-            if prom is not None:
-                return round(float(prom), 1), round(100.0 - float(prom) - float(pub or 0), 1)
+        r = req.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
+        if r.status_code != 200:
+            return None, None
+        tables = pd.read_html(r.text)
+        for df in tables:
+            first_col = df.iloc[:, 0].astype(str).str.lower()
+            if first_col.str.contains("promoter").any():
+                prom_row = df[first_col.str.contains("promoter")].iloc[0]
+                prom = float(str(prom_row.iloc[-1]).replace("%", "").strip())
+                fii, dii = 0.0, 0.0
+                if first_col.str.contains("fii").any():
+                    fii = float(str(df[first_col.str.contains("fii")].iloc[0].iloc[-1]).replace("%", "").strip() or 0)
+                if first_col.str.contains("dii").any():
+                    dii = float(str(df[first_col.str.contains("dii")].iloc[0].iloc[-1]).replace("%", "").strip() or 0)
+                return round(prom, 1), round(fii + dii, 1)
     except Exception:
         pass
     return None, None
