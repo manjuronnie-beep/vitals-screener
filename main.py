@@ -1,3 +1,4 @@
+from pipeline.chart_data import get_ohlcv_indicators
 from pipeline.custom_ratios import load_custom_ratios, save_custom_ratio
 import os, sqlite3, sys
 from pathlib import Path
@@ -89,6 +90,38 @@ def get_bse_news(symbol: str):
     conn.close()
     return rows
 
+def build_echart_opt(d: dict) -> dict:
+    return {
+        "backgroundColor": "#020617",
+        "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
+        "legend": {"data": ["Price", "EMA20", "EMA50", "RSI"], "textStyle": {"color": "#94a3b8", "fontSize": 10}, "top": 0},
+        "axisPointer": {"link": [{"xAxisIndex": "all"}]},
+        "grid": [
+            {"left": "12%", "right": "4%", "top": "12%", "height": "44%"},
+            {"left": "12%", "right": "4%", "top": "60%", "height": "14%"},
+            {"left": "12%", "right": "4%", "top": "78%", "height": "16%"},
+        ],
+        "xAxis": [
+            {"type": "category", "data": d["dates"], "axisLabel": {"show": False}, "gridIndex": 0},
+            {"type": "category", "data": d["dates"], "axisLabel": {"show": False}, "gridIndex": 1},
+            {"type": "category", "data": d["dates"], "axisLabel": {"color": "#64748b", "fontSize": 9}, "gridIndex": 2},
+        ],
+        "yAxis": [
+            {"scale": True, "splitLine": {"lineStyle": {"color": "#1e293b"}}, "axisLabel": {"color": "#94a3b8", "fontSize": 9}, "gridIndex": 0},
+            {"splitNumber": 2, "axisLabel": {"show": False}, "splitLine": {"show": False}, "gridIndex": 1},
+            {"min": 0, "max": 100, "splitNumber": 2, "axisLabel": {"color": "#94a3b8", "fontSize": 9}, "splitLine": {"lineStyle": {"color": "#1e293b"}}, "gridIndex": 2},
+        ],
+        "dataZoom": [{"type": "inside", "xAxisIndex": [0, 1, 2], "start": 45, "end": 100}],
+        "series": [
+            {"name": "Price", "type": "candlestick", "data": d["ohlc"], "xAxisIndex": 0, "yAxisIndex": 0,
+             "itemStyle": {"color": "#22c55e", "color0": "#ef4444", "borderColor": "#22c55e", "borderColor0": "#ef4444"}},
+            {"name": "EMA20", "type": "line", "data": d["ema20"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#38bdf8"}, "xAxisIndex": 0, "yAxisIndex": 0},
+            {"name": "EMA50", "type": "line", "data": d["ema50"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#f59e0b"}, "xAxisIndex": 0, "yAxisIndex": 0},
+            {"name": "Vol", "type": "bar", "data": d["vols"], "xAxisIndex": 1, "yAxisIndex": 1},
+            {"name": "RSI", "type": "line", "data": d["rsi"], "showSymbol": False, "lineStyle": {"width": 1.3, "color": "#a855f7"}, "xAxisIndex": 2, "yAxisIndex": 2},
+        ],
+    }
+
 @ui.page("/")
 def index():
     ui.dark_mode().enable()
@@ -136,12 +169,19 @@ def index():
                     ui.button(icon="close", on_click=r_draw.hide).props("flat dense")
             with ui.tabs().classes("w-full text-xs") as tabs:
                 t1 = ui.tab("Vitals")
+                tc = ui.tab("Chart")
                 t2 = ui.tab("P&L")
                 t3 = ui.tab("BS/CF")
                 t4 = ui.tab("Thesis")
                 t5 = ui.tab("News")
             with ui.tab_panels(tabs, value=t1).classes(
                 "w-full bg-transparent p-0"):
+                with ui.tab_panel(tc).classes("p-1"):
+                    cd = get_ohlcv_indicators(s["symbol"])
+                    if cd:
+                        ui.echart(build_echart_opt(cd)).classes("w-full h-96")
+                    else:
+                        ui.label("No OHLCV history available.").classes("text-xs text-slate-500")
                 with ui.tab_panel(t1).classes("p-1 gap-2"):
                     for k, sc in data["rings"].items():
                         ui.label(f"{k}: {sc}/100").classes("text-xs")
