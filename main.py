@@ -79,6 +79,15 @@ def render_table(title: str, block: dict):
              row_key="metric").props(
         "dense flat dark bordered").classes("w-full text-xs")
 
+def get_bse_news(symbol: str):
+    if not DB_PATH.exists():
+        return []
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("CREATE TABLE IF NOT EXISTS bse_alerts (id TEXT PRIMARY KEY, symbol TEXT, company TEXT, category TEXT, headline TEXT, dt_str TEXT)")
+    rows = conn.execute("SELECT category, headline, dt_str FROM bse_alerts WHERE symbol = ? ORDER BY dt_str DESC LIMIT 10", (symbol,)).fetchall()
+    conn.close()
+    return rows
+
 @ui.page("/")
 def index():
     ui.dark_mode().enable()
@@ -118,6 +127,7 @@ def index():
                 t2 = ui.tab("P&L")
                 t3 = ui.tab("BS/CF")
                 t4 = ui.tab("Thesis")
+                t5 = ui.tab("News")
             with ui.tab_panels(tabs, value=t1).classes(
                 "w-full bg-transparent p-0"):
                 with ui.tab_panel(t1).classes("p-1 gap-2"):
@@ -135,6 +145,17 @@ def index():
                 with ui.tab_panel(t3).classes("p-1"):
                     render_table("BALANCE SHEET", data["balance_sheet"])
                     render_table("CASH FLOW", data["cash_flow"])
+                with ui.tab_panel(t5).classes("p-1 gap-2"):
+                    ui.label("RECENT BSE FILINGS").classes("text-xs font-bold text-amber-400")
+                    alerts = get_bse_news(s["symbol"])
+                    if not alerts:
+                        ui.label("No recent BSE filings matched for this ticker.").classes("text-xs text-slate-500 italic")
+                    for cat, hd, dt_s in alerts:
+                        with ui.card().classes("w-full bg-slate-950 p-2 border border-slate-800"):
+                            with ui.row().classes("w-full justify-between items-center"):
+                                ui.badge(cat, color="amber").props("dense outline")
+                                ui.label(dt_s).classes("text-xs font-mono text-slate-500")
+                            ui.label(hd).classes("text-xs text-slate-200 mt-1")
                 with ui.tab_panel(t4).classes("p-1 gap-2"):
                     h_in = ui.toggle(["Short", "Mid", "Long"],
                                      value=note["horizon"]).props("dense")
@@ -230,8 +251,7 @@ def index():
                             with ui.row().classes("w-full justify-between mt-1"):
                                 ui.badge(f"Vital {s['vital_score']}/100",
                                          color="teal").props("outline dense")
-                                ui.badge(s["tag"], color="amber").props(
-                                    "outline dense")
+                                ui.badge(s.get("bse_cat") or s["tag"], color="amber").props("outline dense")
                                 ui.plotly(make_bar(
                                     s["open"], s["high"], s["low"], s["close"]))
 

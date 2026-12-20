@@ -58,8 +58,8 @@ def run_screener_query(raw_query: str, mode: str):
         )
     """)
     rows = conn.execute("""
-        SELECT d.*, f.payload FROM daily_stocks d
-        LEFT JOIN fundamentals_cache f ON d.symbol = f.symbol
+        SELECT d.*, f.payload, b.category AS bse_cat, b.headline AS bse_head FROM daily_stocks d
+        LEFT JOIN fundamentals_cache f ON d.symbol = f.symbol LEFT JOIN (SELECT symbol, category, headline FROM bse_alerts WHERE symbol != '' GROUP BY symbol ORDER BY dt_str DESC) b ON d.symbol = b.symbol
     """).fetchall()
     conn.close()
 
