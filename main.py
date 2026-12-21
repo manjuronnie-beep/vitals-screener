@@ -96,6 +96,20 @@ def get_bse_news(symbol: str):
     conn.close()
     return rows
 
+import yfinance as yf
+
+def fetch_live_quote(symbol: str) -> dict:
+    try:
+        fi = yf.Ticker(f"{symbol}.NS").fast_info
+        lp = fi.get("last_price") or fi.get("lastPrice")
+        pc = fi.get("previous_close") or fi.get("previousClose")
+        if lp and pc:
+            chg = ((float(lp) - float(pc)) / float(pc)) * 100.0
+            return {"price": round(float(lp), 2), "chg": round(chg, 2)}
+    except Exception:
+        pass
+    return {}
+
 @ui.page("/")
 def index():
     ui.dark_mode().enable()
@@ -129,8 +143,21 @@ def index():
         d_box.clear()
         with d_box:
             with ui.row().classes("w-full justify-between items-center"):
-                ui.label(s["symbol"]).classes("font-mono text-xl font-bold text-sky-400")
                 with ui.row().classes("items-center gap-2"):
+                    ui.label(s["symbol"]).classes("font-mono text-xl font-bold text-sky-400")
+                    live_lbl = ui.label(f"₹{s['close']} ({s['pct_change']:+.2f}%)").classes("font-mono text-xs text-slate-300")
+                async def refresh_live():
+                    live_lbl.set_text("Fetching...")
+                    q = await run.io_bound(fetch_live_quote, s["symbol"])
+                    if q:
+                        clr = "text-emerald-400" if q["chg"] >= 0 else "text-rose-400"
+                        live_lbl.classes(replace=f"font-mono text-xs font-bold {clr}")
+                        live_lbl.set_text(f"₹{q['price']} ({q['chg']:+.2f}%) LIVE")
+                    else:
+                        live_lbl.set_text(f"₹{s['close']} (EOD)")
+                        ui.notify("Intraday quote unavailable right now", color="warning")
+                with ui.row().classes("items-center gap-2"):
+                    ui.button("Live", icon="bolt", on_click=refresh_live).props("outline dense no-caps size=xs color=amber")
                     ui.link("Screener.in ↗", "https://" + "www.screener.in" + "/company/" + s["symbol"] + "/", new_tab=True).classes("text-xs font-bold text-emerald-400 border border-emerald-500/50 rounded px-2 py-1 no-underline")
                     ui.button(icon="sync", on_click=lambda: open_vitals(s, True)).props("flat dense size=sm color=grey")
                     ui.button(icon="close", on_click=r_draw.hide).props("flat dense")
